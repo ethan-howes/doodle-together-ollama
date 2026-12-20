@@ -87,3 +87,22 @@ Assumptions made while the user was away, per the planning notes in `PLAN.md`.
 - **Playwright e2e**: added `e2e/` suite at project root (per AGENTS.md) that
   launches the Go server with a temp data file, drives 3 browser contexts, and
   verifies the history panel + persistence across a server restart and reload.
+  The fixture mutates a single server handle on `restart()` so cleanup always
+  stops the current process; server intermission is set to 30s in e2e so the
+  round-end overlay stays visible for assertions.
+- **Tooling failures during autonomous run**: `docs` subagent failed twice with
+  a context-length error even on a short prompt; README and doc comments were
+  updated manually instead. `gh` CLI is unavailable, so PRs are not opened;
+  branches are pushed and merged into `staging` locally with `--no-ff`.
+- **Review false positives rejected**: RH1 review flagged POSIX temp-file
+  permission/rename behavior (rename preserves the temp file's 0644 mode) and
+  memory-only mode data loss (explicit opt-in). RH2 review flagged active-word
+  leakage and history races (history is only appended in `endRound` after the
+  word is revealed, and all hub room access runs in the single hub goroutine;
+  store access is mutex-protected). A genuine RH1 improvement was applied: empty
+  record lists are ignored on load.
+- **`dev-browser` manual check**: required a running current server on a fresh
+  port; verified the history panel renders seeded completed rounds newest-first
+  with win/loss badges, words, winner, and artists. `dev-browser` and Playwright
+  were installed via `npx`/local devDependency since global npm install lacked
+  permissions.

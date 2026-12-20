@@ -240,11 +240,11 @@ Exit criteria: `go test -race ./...` passes with restart-persistence tests.
 
 Goal: players see completed rounds in the browser, and Playwright proves it.
 
-- [ ] Sidebar "Round history" card with empty state, newest-first entries
+- [x] Sidebar "Round history" card with empty state, newest-first entries
       (round, result, word, winner, artists), updates on round end and join.
-- [ ] Playwright e2e spec plays a round to a win across 3 browser contexts,
+- [x] Playwright e2e spec plays a round to a win across 3 browser contexts,
       asserts history panel entry and persistence across reload/restart.
-- [ ] README + DECISIONS updates; manual browser check via `dev-browser`.
+- [x] README + DECISIONS updates; manual browser check via `dev-browser`.
 
 Exit criteria: Playwright spec passes; manual browser check confirms panel.
 

@@ -456,6 +456,8 @@ func (h *Hub) recordRound(room *Room, delta map[string]int) {
 	}
 }
 
+// historyFor maps the newest persisted completed rounds for a room into the
+// client-facing state payload.
 func (h *Hub) historyFor(roomCode string) []HistoryEntry {
 	recs := h.history.Records(roomCode, maxHistoryInState)
 	out := make([]HistoryEntry, 0, len(recs))
