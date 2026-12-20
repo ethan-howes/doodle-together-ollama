@@ -198,6 +198,10 @@ Exit criteria: all checks green; every milestone complete.
 
 PRD: `tasks/prd-round-history-persistence.md`
 
+Status: RH1–RH4 complete. `staging` is pushed and verified; the final
+`staging` → `main` PR could not be opened because the `gh` CLI/GitHub token is
+unavailable in this environment (see `DECISIONS.md`).
+
 Workflow: `staging` branch off `main`; each milestone on its own branch cut from
 `staging`. Note: `gh` CLI and GitHub tokens are unavailable in this environment,
 so PRs cannot be opened/merged through GitHub; branch integration into
@@ -252,12 +256,38 @@ Exit criteria: Playwright spec passes; manual browser check confirms panel.
 
 Goal: prove the whole feature and open the final `staging` → `main` PR.
 
-- [ ] `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`,
+- [x] `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`,
       `node --check` on frontend JS, `npx playwright test` all pass.
-- [ ] `review` subagent pass over the feature diff; security-oriented checks
+- [x] `review` subagent pass over the feature diff; security-oriented checks
       (secret-word leakage, file path handling, payload caps) covered.
-- [ ] Attempt final PR; if `gh` is unavailable, mark blocked for PR creation
-      only, log it, and leave `staging` pushed with a ready summary.
+- [x] Attempt final PR; if `gh` is unavailable, mark blocked for PR creation
+      only, log it, and leave `staging` pushed with a ready summary. — blocked:
+      `gh` is not installed and no GitHub token is available; `staging` is
+      pushed and ready.
 
 Exit criteria: all checks green; final PR opened, or clearly reported as
 tooling-blocked with branch ready.
+
+## Feature verification log
+
+- Local: `go build ./...`, `go vet ./...`, `go test ./...`,
+  `go test -race ./...`, `node --check internal/server/static/app.js`, and
+  `npx playwright test` (3 specs: smoke, US-003 history panel/reload, US-004
+  restart persistence) all pass.
+- `verify` subagent: RH1, RH2, RH3, and RH4 all passed build/vet/unit/race/e2e
+  (plus a dedicated `go vet ./...` run, exit 0, no output).
+- `review` subagent: RH1 flagged temp-file permission/rename and empty-room
+  concerns; only the empty-record-room load fix was applied (rename preserves
+  mode on POSIX). RH2 flagged active-word leakage/race concerns; both verified
+  false positives (history only records completed rounds at `endRound`, single
+  hub goroutine, mutex-protected store) and covered by
+  `TestHistoryNeverContainsActiveRoundWord`. RH3 found no real issues (history
+  rendered via `textContent`; restart waits for process exit). No separate
+  `security-auditor` subagent was available, so security checks were covered in
+  review and tests.
+- `dev-browser` manual check: seeded completed rounds in a data file, joined the
+  room in headless Chrome, and confirmed the Round history card renders
+  newest-first win/loss entries with word, winner, and artists.
+- Final PR: blocked by missing `gh`/token. Branches pushed:
+  `staging`, `milestone/round-history-store`, `milestone/round-history-server`,
+  `milestone/round-history-ui`, `milestone/round-history-verify`.

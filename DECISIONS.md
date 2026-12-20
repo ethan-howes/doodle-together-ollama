@@ -106,3 +106,7 @@ Assumptions made while the user was away, per the planning notes in `PLAN.md`.
   with win/loss badges, words, winner, and artists. `dev-browser` and Playwright
   were installed via `npx`/local devDependency since global npm install lacked
   permissions.
+- **Final status**: RH1–RH4 complete on `staging` with all checks green. The
+  `staging` → `main` PR is NOT opened (tooling-blocked: no `gh`, no GitHub
+  token); `main` was not modified. `staging` and all milestone branches are
+  pushed to `origin`, ready for the user to open the PR.
