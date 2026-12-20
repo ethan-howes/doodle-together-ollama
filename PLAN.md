@@ -191,3 +191,73 @@ Exit criteria: all checks green; every milestone complete.
   was available, so security checks were covered in the review pass and
   tests.
 - All milestones M1-M8: complete.
+
+---
+
+# Feature: Round-history persistence
+
+PRD: `tasks/prd-round-history-persistence.md`
+
+Workflow: `staging` branch off `main`; each milestone on its own branch cut from
+`staging`. Note: `gh` CLI and GitHub tokens are unavailable in this environment,
+so PRs cannot be opened/merged through GitHub; branch integration into
+`staging` is done locally with merge commits (`--no-ff`) and pushed, and this is
+logged in `DECISIONS.md`.
+
+### RH1 — Durable history store + e2e scaffold
+
+Goal: a tested, dependency-free on-disk store for completed-round records, plus
+the Playwright e2e harness the UI milestone will use.
+
+- [ ] `internal/history` package: versioned JSON schema, per-room records,
+      atomic temp-file+rename writes, append/cap/prune, tolerant loading of
+      missing/corrupt/unreadable files.
+- [ ] Unit tests for append, caps, save/load round-trip, missing/corrupt files,
+      concurrent access.
+- [ ] Playwright e2e scaffold (`e2e/`, config, helper script) per
+      `playwright-e2e-setup` skill.
+
+Exit criteria: `go test ./internal/history` and `go test -race` pass; e2e
+scaffold runs.
+
+### RH2 — Server integration and restart restore
+
+Goal: completed rounds are recorded at round end, restored on startup, and
+delivered to clients in state.
+
+- [ ] `Config.DataFile` and `-data` / `DATA_FILE`; empty disables persistence.
+- [ ] Hub loads history at startup; `endRound` appends a completed-round record
+      (win and loss) exactly once; save errors are logged and non-fatal.
+- [ ] `State.History` (newest-first, max 20) in personalized state; no active
+      word leakage through history.
+- [ ] Integration tests: record on win/loss, appears in state, survives a
+      second server instance pointed at the same file, corrupt file tolerated,
+      history absent/empty during lobby/active round as appropriate.
+
+Exit criteria: `go test -race ./...` passes with restart-persistence tests.
+
+### RH3 — History UI, e2e spec, and docs
+
+Goal: players see completed rounds in the browser, and Playwright proves it.
+
+- [ ] Sidebar "Round history" card with empty state, newest-first entries
+      (round, result, word, winner, artists), updates on round end and join.
+- [ ] Playwright e2e spec plays a round to a win across 3 browser contexts,
+      asserts history panel entry and persistence across reload/restart.
+- [ ] README + DECISIONS updates; manual browser check via `dev-browser`.
+
+Exit criteria: Playwright spec passes; manual browser check confirms panel.
+
+### RH4 — Final verification and hardening
+
+Goal: prove the whole feature and open the final `staging` → `main` PR.
+
+- [ ] `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`,
+      `node --check` on frontend JS, `npx playwright test` all pass.
+- [ ] `review` subagent pass over the feature diff; security-oriented checks
+      (secret-word leakage, file path handling, payload caps) covered.
+- [ ] Attempt final PR; if `gh` is unavailable, mark blocked for PR creation
+      only, log it, and leave `staging` pushed with a ready summary.
+
+Exit criteria: all checks green; final PR opened, or clearly reported as
+tooling-blocked with branch ready.
