@@ -35,6 +35,7 @@
   const startBtn = $("start-btn");
 
   const playersList = $("players-list");
+  const historyList = $("history-list");
   const chatLog = $("chat-log");
   const guessForm = $("guess-form");
   const guessInput = $("guess-input");
@@ -393,6 +394,56 @@
       }
     } else {
       roundOverlay.classList.add("hidden");
+    }
+
+    renderHistory(state);
+  }
+
+  function renderHistory(st) {
+    historyList.textContent = "";
+    const entries = st.history || [];
+    if (!entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "history-empty";
+      empty.textContent = "No rounds played yet.";
+      historyList.appendChild(empty);
+      return;
+    }
+    for (const h of entries) {
+      const isWin = h.result === "win";
+      const entry = document.createElement("div");
+      entry.className = "history-entry " + (isWin ? "win" : "loss");
+
+      const top = document.createElement("div");
+      top.className = "history-top";
+      const round = document.createElement("span");
+      round.className = "history-round";
+      round.textContent = "Round " + h.round;
+      top.appendChild(round);
+      const result = document.createElement("span");
+      result.className = "history-result " + (isWin ? "win" : "loss");
+      result.textContent = isWin ? "Win" : "Loss";
+      top.appendChild(result);
+      entry.appendChild(top);
+
+      const word = document.createElement("div");
+      word.className = "history-word";
+      word.textContent = h.word || "";
+      entry.appendChild(word);
+
+      if (isWin && h.winnerName) {
+        const winner = document.createElement("div");
+        winner.className = "history-detail";
+        winner.textContent = h.winnerName + " guessed it";
+        entry.appendChild(winner);
+      }
+      if (h.artists && h.artists.length) {
+        const artists = document.createElement("div");
+        artists.className = "history-detail history-artists";
+        artists.textContent = "Artists: " + h.artists.join(", ");
+        entry.appendChild(artists);
+      }
+      historyList.appendChild(entry);
     }
   }
 

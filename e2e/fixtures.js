@@ -2,7 +2,8 @@
 //
 // Each test gets its own Go server process, temp directory, and history file.
 // The server fixture supports restarting in place with the same data file so
-// persistence across a process restart can be tested.
+// persistence across a process restart can be tested; stop() always stops the
+// current process, including one created by restart().
 const { test: baseTest, expect } = require("@playwright/test");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -72,50 +73,64 @@ async function startServer(opts = {}) {
   await buildServer();
   const port = opts.port || (await freePort());
   const url = `http://127.0.0.1:${port}`;
-  const args = [
-    "-addr",
-    `127.0.0.1:${port}`,
-    "-round",
-    "20s",
-    "-intermission",
-    "1s",
-  ];
-  if (opts.dataFile) args.push("-data", opts.dataFile);
-
+  let child = null;
   let logs = "";
-  const child = spawn(BIN, args, {
-    cwd: ROOT,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const onData = (d) => {
-    logs += d.toString();
-  };
-  child.stdout.on("data", onData);
-  child.stderr.on("data", onData);
 
-  const stop = () =>
-    new Promise((resolve) => {
-      if (child.exitCode !== null) return resolve();
-      child.once("exit", () => resolve());
-      child.kill("SIGTERM");
-      setTimeout(() => {
-        if (child.exitCode === null) child.kill("SIGKILL");
-      }, 3000).unref();
+  const launch = async () => {
+    logs = "";
+    const args = [
+      "-addr",
+      `127.0.0.1:${port}`,
+      "-round",
+      "20s",
+      "-intermission",
+      "30s",
+    ];
+    if (opts.dataFile) args.push("-data", opts.dataFile);
+
+    const proc = spawn(BIN, args, {
+      cwd: ROOT,
+      stdio: ["ignore", "pipe", "pipe"],
     });
+    child = proc;
+    const onData = (d) => {
+      logs += d.toString();
+    };
+    proc.stdout.on("data", onData);
+    proc.stderr.on("data", onData);
+    await waitForHealth(url, proc, () => logs);
+  };
 
-  await waitForHealth(url, child, () => logs);
-
-  return {
+  const handle = {
     url,
     port,
     dataFile: opts.dataFile,
     logs: () => logs,
-    stop,
+    async stop() {
+      const proc = child;
+      child = null;
+      if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (proc.exitCode === null) proc.kill("SIGKILL");
+        }, 3000);
+        timer.unref();
+        proc.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        proc.kill("SIGTERM");
+      });
+    },
     async restart() {
-      await stop();
-      return startServer({ ...opts, port });
+      await handle.stop();
+      await launch();
+      return handle;
     },
   };
+
+  await launch();
+  return handle;
 }
 
 const test = baseTest.extend({

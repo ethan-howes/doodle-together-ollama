@@ -218,6 +218,28 @@ button.primary:hover:not(:disabled) { background: #7dd3fc; }
 .player-role { font-size: 11px; color: var(--muted); }
 .player-score { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 20px; text-align: right; }
 
+.history-card { flex: 0 1 auto; max-height: 34%; overflow-y: auto; }
+.history-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.history-empty { color: var(--muted); font-size: 12.5px; font-style: italic; }
+.history-entry {
+  background: var(--panel-2);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.history-entry.win { border-left-color: var(--good); }
+.history-entry.loss { border-left-color: var(--bad); }
+.history-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.history-round { font-weight: 700; }
+.history-result { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 800; border-radius: 4px; padding: 1px 5px; }
+.history-result.win { background: #14532d; color: #86efac; }
+.history-result.loss { background: #450a0a; color: #fca5a5; }
+.history-word { font-size: 15px; font-weight: 800; color: var(--accent); overflow-wrap: anywhere; }
+.history-detail { color: var(--muted); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+
 .chat-card { flex: 1; min-height: 140px; display: flex; flex-direction: column; }
 .chat-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 2px; font-size: 14px; }
 .chat-msg { padding: 6px 9px; border-radius: 8px; background: var(--panel-2); word-break: break-word; }
@@ -247,8 +269,9 @@ button.primary:hover:not(:disabled) { background: #7dd3fc; }
   .game-screen { height: auto; min-height: 100vh; }
   .layout { grid-template-columns: 1fr; }
   .canvas-wrap { height: 58vh; flex: none; }
-  .sidebar { overflow: visible; }
+  .sidebar { overflow-y: auto; }
   .players-card { max-height: none; }
+  .history-card { max-height: none; }
   .chat-card { min-height: 260px; }
   .timer { margin-left: 0; }
 }

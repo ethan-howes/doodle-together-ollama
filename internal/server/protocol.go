@@ -76,6 +76,7 @@ type StrokeView struct {
 	Order    int64   `json:"order"`
 }
 
+// HistoryPoint is the points a player earned in a completed round.
 type HistoryPoint struct {
 	Name   string `json:"name"`
 	Points int    `json:"points"`
