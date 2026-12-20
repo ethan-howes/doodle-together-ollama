@@ -175,6 +175,28 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if _, ok := fd.Rooms["ROOM1"]; !ok {
 		t.Fatalf("room missing from file: %+v", fd.Rooms)
 	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat history file: %v", err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("history file mode = %o, want 644", info.Mode().Perm())
+	}
+}
+
+func TestLoadIgnoresEmptyRooms(t *testing.T) {
+	path := tempPath(t)
+	raw := `{"version":1,"rooms":{"EMPTY":{"records":[],"updatedAt":"2026-01-01T00:00:00Z"}}}`
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if s.Rooms() != 0 {
+		t.Fatalf("rooms = %d, want 0", s.Rooms())
+	}
 }
 
 func TestMissingFileStartsEmpty(t *testing.T) {

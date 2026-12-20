@@ -212,7 +212,7 @@ func (s *Store) load() error {
 
 	rooms := make(map[string]RoomHistory, len(fd.Rooms))
 	for code, rh := range fd.Rooms {
-		if code == "" {
+		if code == "" || len(rh.Records) == 0 {
 			continue
 		}
 		rh.Records = cloneRecords(rh.Records)
