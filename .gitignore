@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+doodle-data.json
+.e2e-data/
+*.tmp

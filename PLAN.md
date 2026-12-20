@@ -191,3 +191,105 @@ Exit criteria: all checks green; every milestone complete.
   was available, so security checks were covered in the review pass and
   tests.
 - All milestones M1-M8: complete.
+
+---
+
+# Feature: Round-history persistence
+
+PRD: `tasks/prd-round-history-persistence.md`
+
+Status: RH1–RH4 complete. `staging` is pushed and verified. The final
+`staging` → `main` PR is open and awaiting user review/merge:
+https://github.com/ethan-howes/doodle-together-ollama/pull/1
+
+Workflow: `staging` branch off `main`; each milestone on its own branch cut from
+`staging`. Note: `gh` CLI and GitHub tokens are unavailable in this environment,
+so PRs cannot be opened/merged through GitHub; branch integration into
+`staging` is done locally with merge commits (`--no-ff`) and pushed, and this is
+logged in `DECISIONS.md`.
+
+### RH1 — Durable history store + e2e scaffold
+
+Goal: a tested, dependency-free on-disk store for completed-round records, plus
+the Playwright e2e harness the UI milestone will use.
+
+- [x] `internal/history` package: versioned JSON schema, per-room records,
+      atomic temp-file+rename writes, append/cap/prune, tolerant loading of
+      missing/corrupt/unreadable files.
+- [x] Unit tests for append, caps, save/load round-trip, missing/corrupt files,
+      concurrent access.
+- [x] Playwright e2e scaffold (`e2e/`, config, helper script) per
+      `playwright-e2e-setup` skill.
+
+Exit criteria: `go test ./internal/history` and `go test -race` pass; e2e
+scaffold runs.
+
+### RH2 — Server integration and restart restore
+
+Goal: completed rounds are recorded at round end, restored on startup, and
+delivered to clients in state.
+
+- [x] `Config.DataFile` and `-data` / `DATA_FILE`; empty disables persistence.
+- [x] Hub loads history at startup; `endRound` appends a completed-round record
+      (win and loss) exactly once; save errors are logged and non-fatal.
+- [x] `State.History` (newest-first, max 20) in personalized state; no active
+      word leakage through history.
+- [x] Integration tests: record on win/loss, appears in state, survives a
+      second server instance pointed at the same file, corrupt file tolerated,
+      history absent/empty during lobby/active round as appropriate.
+
+Exit criteria: `go test -race ./...` passes with restart-persistence tests.
+
+### RH3 — History UI, e2e spec, and docs
+
+Goal: players see completed rounds in the browser, and Playwright proves it.
+
+- [x] Sidebar "Round history" card with empty state, newest-first entries
+      (round, result, word, winner, artists), updates on round end and join.
+- [x] Playwright e2e spec plays a round to a win across 3 browser contexts,
+      asserts history panel entry and persistence across reload/restart.
+- [x] README + DECISIONS updates; manual browser check via `dev-browser`.
+
+Exit criteria: Playwright spec passes; manual browser check confirms panel.
+
+### RH4 — Final verification and hardening
+
+Goal: prove the whole feature and open the final `staging` → `main` PR.
+
+- [x] `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`,
+      `node --check` on frontend JS, `npx playwright test` all pass.
+- [x] `review` subagent pass over the feature diff; security-oriented checks
+      (secret-word leakage, file path handling, payload caps) covered.
+- [x] Attempt final PR; if `gh` is unavailable, mark blocked for PR creation
+      only, log it, and leave `staging` pushed with a ready summary. — opened as
+      PR #1 once `gh` was authenticated.
+
+Exit criteria: all checks green; final PR opened, or clearly reported as
+tooling-blocked with branch ready.
+
+## Feature verification log
+
+- Local: `go build ./...`, `go vet ./...`, `go test ./...`,
+  `go test -race ./...`, `node --check internal/server/static/app.js`, and
+  `npx playwright test` (3 specs: smoke, US-003 history panel/reload, US-004
+  restart persistence) all pass.
+- `verify` subagent: RH1, RH2, RH3, and RH4 all passed build/vet/unit/race/e2e
+  (plus a dedicated `go vet ./...` run, exit 0, no output).
+- `review` subagent: RH1 flagged temp-file permission/rename and empty-room
+  concerns; only the empty-record-room load fix was applied (rename preserves
+  mode on POSIX). RH2 flagged active-word leakage/race concerns; both verified
+  false positives (history only records completed rounds at `endRound`, single
+  hub goroutine, mutex-protected store) and covered by
+  `TestHistoryNeverContainsActiveRoundWord`. RH3 found no real issues (history
+  rendered via `textContent`; restart waits for process exit). No separate
+  `security-auditor` subagent was available, so security checks were covered in
+  review and tests.
+- `dev-browser` manual check: seeded completed rounds in a data file, joined the
+  room in headless Chrome, and confirmed the Round history card renders
+  newest-first win/loss entries with word, winner, and artists.
+- Final PR: initially blocked by missing `gh`/token; `gh` was installed and
+  authenticated afterwards, so PR #1 (`staging` → `main`) was opened at
+  https://github.com/ethan-howes/doodle-together-ollama/pull/1 and left open
+  for user review (not merged). Branches pushed: `staging`,
+  `milestone/round-history-store`, `milestone/round-history-server`,
+  `milestone/round-history-ui`, `milestone/round-history-verify`.

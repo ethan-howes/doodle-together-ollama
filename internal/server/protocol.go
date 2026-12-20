@@ -1,5 +1,7 @@
 package server
 
+import "time"
+
 // Point is a normalized canvas coordinate (0..1 in both axes).
 type Point struct {
 	X float64 `json:"x"`
@@ -74,15 +76,36 @@ type StrokeView struct {
 	Order    int64   `json:"order"`
 }
 
+// HistoryPoint is the points a player earned in a completed round.
+type HistoryPoint struct {
+	Name   string `json:"name"`
+	Points int    `json:"points"`
+}
+
+// HistoryEntry is a completed round as shown to clients. Only completed rounds
+// are included, so the active round's word is never present here.
+type HistoryEntry struct {
+	Round      int            `json:"round"`
+	Word       string         `json:"word"`
+	Result     string         `json:"result"`
+	WinnerID   string         `json:"winnerId,omitempty"`
+	WinnerName string         `json:"winnerName,omitempty"`
+	Artists    []string       `json:"artists,omitempty"`
+	Guessers   []string       `json:"guessers,omitempty"`
+	Points     []HistoryPoint `json:"points,omitempty"`
+	EndedAt    time.Time      `json:"endedAt"`
+}
+
 type State struct {
-	RoomCode string       `json:"roomCode"`
-	Phase    string       `json:"phase"`
-	You      string       `json:"you"`
-	Players  []PlayerView `json:"players"`
-	Round    RoundView    `json:"round"`
-	Strokes  []StrokeView `json:"strokes"`
-	Rev      int64        `json:"rev"`
-	CanStart bool         `json:"canStart,omitempty"`
+	RoomCode string         `json:"roomCode"`
+	Phase    string         `json:"phase"`
+	You      string         `json:"you"`
+	Players  []PlayerView   `json:"players"`
+	Round    RoundView      `json:"round"`
+	Strokes  []StrokeView   `json:"strokes"`
+	History  []HistoryEntry `json:"history"`
+	Rev      int64          `json:"rev"`
+	CanStart bool           `json:"canStart,omitempty"`
 }
 
 // StrokeEvent message: carries an ordered incremental chunk of a stroke.
