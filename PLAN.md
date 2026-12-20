@@ -209,12 +209,12 @@ logged in `DECISIONS.md`.
 Goal: a tested, dependency-free on-disk store for completed-round records, plus
 the Playwright e2e harness the UI milestone will use.
 
-- [ ] `internal/history` package: versioned JSON schema, per-room records,
+- [x] `internal/history` package: versioned JSON schema, per-room records,
       atomic temp-file+rename writes, append/cap/prune, tolerant loading of
       missing/corrupt/unreadable files.
-- [ ] Unit tests for append, caps, save/load round-trip, missing/corrupt files,
+- [x] Unit tests for append, caps, save/load round-trip, missing/corrupt files,
       concurrent access.
-- [ ] Playwright e2e scaffold (`e2e/`, config, helper script) per
+- [x] Playwright e2e scaffold (`e2e/`, config, helper script) per
       `playwright-e2e-setup` skill.
 
 Exit criteria: `go test ./internal/history` and `go test -race` pass; e2e
