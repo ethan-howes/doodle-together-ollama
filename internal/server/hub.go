@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	randv2 "math/rand/v2"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"doodle-together/internal/game"
+	"doodle-together/internal/history"
 )
 
 const (
@@ -20,6 +22,7 @@ const (
 	maxStrokePoints   = 100000
 	maxGuessRunes     = 120
 	maxStrokeIDLen    = 64
+	maxHistoryInState = 20
 )
 
 var (
@@ -32,6 +35,9 @@ type Config struct {
 	RoundDuration time.Duration
 	Intermission  time.Duration
 	Words         []string
+	// DataFile is the path to the persisted round-history file. An empty path
+	// keeps history in memory only.
+	DataFile string
 }
 
 func (c Config) withDefaults() Config {
@@ -48,10 +54,11 @@ func (c Config) withDefaults() Config {
 }
 
 type Hub struct {
-	cfg    Config
-	events chan func()
-	done   chan struct{}
-	rooms  map[string]*Room
+	cfg     Config
+	events  chan func()
+	done    chan struct{}
+	rooms   map[string]*Room
+	history *history.Store
 }
 
 type Room struct {
@@ -95,12 +102,13 @@ type Stroke struct {
 	Order    int64
 }
 
-func newHub(cfg Config) *Hub {
+func newHub(cfg Config, store *history.Store) *Hub {
 	h := &Hub{
-		cfg:    cfg.withDefaults(),
-		events: make(chan func(), 1024),
-		done:   make(chan struct{}),
-		rooms:  make(map[string]*Room),
+		cfg:     cfg.withDefaults(),
+		events:  make(chan func(), 1024),
+		done:    make(chan struct{}),
+		rooms:   make(map[string]*Room),
+		history: store,
 	}
 	go h.run()
 	return h
@@ -354,8 +362,9 @@ func (h *Hub) endRound(room *Room, win bool, guesserID string) {
 		room.Timer = nil
 	}
 	room.Phase = PhaseRoundEnd
+	var delta map[string]int
 	if win {
-		room.Result = "win"
+		room.Result = history.ResultWin
 		room.WinnerID = guesserID
 		if gp := room.Players[guesserID]; gp != nil {
 			room.WinnerName = gp.Name
@@ -366,17 +375,18 @@ func (h *Hub) endRound(room *Room, win bool, guesserID string) {
 				artistIDs = append(artistIDs, id)
 			}
 		}
-		delta := game.ScoreDelta(true, guesserID, artistIDs)
+		delta = game.ScoreDelta(true, guesserID, artistIDs)
 		for id, pts := range delta {
 			if p := room.Players[id]; p != nil {
 				p.Score += pts
 			}
 		}
 	} else {
-		room.Result = "loss"
+		room.Result = history.ResultLoss
 		room.WinnerID = ""
 		room.WinnerName = ""
 	}
+	h.recordRound(room, delta)
 
 	if win {
 		h.broadcastChat(room, ChatMessage{
@@ -408,6 +418,68 @@ func (h *Hub) endRound(room *Room, win bool, guesserID string) {
 			h.startRound(room)
 		})
 	})
+}
+
+// recordRound appends a completed round to durable history. Persistence errors
+// are logged and ignored so a disk problem never blocks gameplay.
+func (h *Hub) recordRound(room *Room, delta map[string]int) {
+	rec := history.Record{
+		Round:      room.Round,
+		Word:       room.Word,
+		Result:     room.Result,
+		WinnerID:   room.WinnerID,
+		WinnerName: room.WinnerName,
+		EndedAt:    time.Now().UTC(),
+	}
+	for _, id := range room.Order {
+		p := room.Players[id]
+		if p == nil {
+			continue
+		}
+		if room.Artists[id] {
+			rec.Artists = append(rec.Artists, p.Name)
+		} else {
+			rec.Guessers = append(rec.Guessers, p.Name)
+		}
+	}
+	for _, id := range room.Order {
+		p := room.Players[id]
+		if p == nil {
+			continue
+		}
+		if pts := delta[id]; pts > 0 {
+			rec.Points = append(rec.Points, history.PointAward{Name: p.Name, Points: pts})
+		}
+	}
+	if err := h.history.Append(room.Code, rec); err != nil {
+		log.Printf("history: save room %s round %d: %v", room.Code, room.Round, err)
+	}
+}
+
+func (h *Hub) historyFor(roomCode string) []HistoryEntry {
+	recs := h.history.Records(roomCode, maxHistoryInState)
+	out := make([]HistoryEntry, 0, len(recs))
+	for _, rec := range recs {
+		entry := HistoryEntry{
+			Round:      rec.Round,
+			Word:       rec.Word,
+			Result:     rec.Result,
+			WinnerID:   rec.WinnerID,
+			WinnerName: rec.WinnerName,
+			EndedAt:    rec.EndedAt,
+		}
+		if len(rec.Artists) > 0 {
+			entry.Artists = append([]string(nil), rec.Artists...)
+		}
+		if len(rec.Guessers) > 0 {
+			entry.Guessers = append([]string(nil), rec.Guessers...)
+		}
+		for _, pt := range rec.Points {
+			entry.Points = append(entry.Points, HistoryPoint{Name: pt.Name, Points: pt.Points})
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 func (h *Hub) handleGuess(room *Room, c *Client, p *Player, msg Incoming) {
@@ -610,6 +682,7 @@ func (h *Hub) buildState(room *Room, viewer *Player) State {
 	if room.Phase == PhaseLobby && h.connectedCount(room) >= game.MinPlayers {
 		st.CanStart = true
 	}
+	st.History = h.historyFor(room.Code)
 	return st
 }
 

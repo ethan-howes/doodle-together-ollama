@@ -225,12 +225,12 @@ scaffold runs.
 Goal: completed rounds are recorded at round end, restored on startup, and
 delivered to clients in state.
 
-- [ ] `Config.DataFile` and `-data` / `DATA_FILE`; empty disables persistence.
-- [ ] Hub loads history at startup; `endRound` appends a completed-round record
+- [x] `Config.DataFile` and `-data` / `DATA_FILE`; empty disables persistence.
+- [x] Hub loads history at startup; `endRound` appends a completed-round record
       (win and loss) exactly once; save errors are logged and non-fatal.
-- [ ] `State.History` (newest-first, max 20) in personalized state; no active
+- [x] `State.History` (newest-first, max 20) in personalized state; no active
       word leakage through history.
-- [ ] Integration tests: record on win/loss, appears in state, survives a
+- [x] Integration tests: record on win/loss, appears in state, survives a
       second server instance pointed at the same file, corrupt file tolerated,
       history absent/empty during lobby/active round as appropriate.
 
