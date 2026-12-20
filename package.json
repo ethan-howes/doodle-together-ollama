@@ -1,0 +1,24 @@
+{
+  "name": "doodle-together-ollama",
+  "version": "1.0.0",
+  "description": "A real-time multiplayer drawing and guessing game written in Go with a plain HTML5 canvas frontend (no build step).",
+  "main": "index.js",
+  "scripts": {
+    "test": "go test ./...",
+    "test:e2e": "playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ethan-howes/doodle-together-ollama.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ethan-howes/doodle-together-ollama/issues"
+  },
+  "homepage": "https://github.com/ethan-howes/doodle-together-ollama#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
