@@ -4,8 +4,11 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"time"
+
+	"doodle-together/internal/history"
 
 	"github.com/gorilla/websocket"
 )
@@ -28,7 +31,11 @@ type Server struct {
 // New creates a Server with the given gameplay configuration.
 func New(cfg Config) *Server {
 	cfg = cfg.withDefaults()
-	h := newHub(cfg)
+	store, err := history.Open(cfg.DataFile)
+	if err != nil {
+		log.Printf("history: %v (continuing with empty history)", err)
+	}
+	h := newHub(cfg, store)
 
 	sub, err := fs.Sub(staticFiles, "static")
 	if err != nil {
