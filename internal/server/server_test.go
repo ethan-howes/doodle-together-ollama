@@ -2,11 +2,16 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"doodle-together/internal/history"
 
 	"github.com/gorilla/websocket"
 )
@@ -40,15 +45,33 @@ type testStroke struct {
 	Order    int64   `json:"order"`
 }
 
+type testHistoryPoint struct {
+	Name   string `json:"name"`
+	Points int    `json:"points"`
+}
+
+type testHistory struct {
+	Round      int                `json:"round"`
+	Word       string             `json:"word"`
+	Result     string             `json:"result"`
+	WinnerID   string             `json:"winnerId"`
+	WinnerName string             `json:"winnerName"`
+	Artists    []string           `json:"artists"`
+	Guessers   []string           `json:"guessers"`
+	Points     []testHistoryPoint `json:"points"`
+	EndedAt    time.Time          `json:"endedAt"`
+}
+
 type testState struct {
-	RoomCode string       `json:"roomCode"`
-	Phase    string       `json:"phase"`
-	You      string       `json:"you"`
-	Players  []testPlayer `json:"players"`
-	Round    testRound    `json:"round"`
-	Strokes  []testStroke `json:"strokes"`
-	Rev      int64        `json:"rev"`
-	CanStart bool         `json:"canStart"`
+	RoomCode string        `json:"roomCode"`
+	Phase    string        `json:"phase"`
+	You      string        `json:"you"`
+	Players  []testPlayer  `json:"players"`
+	Round    testRound     `json:"round"`
+	Strokes  []testStroke  `json:"strokes"`
+	History  []testHistory `json:"history"`
+	Rev      int64         `json:"rev"`
+	CanStart bool          `json:"canStart"`
 }
 
 type serverMsg struct {
@@ -739,5 +762,339 @@ func TestRoleRotationAndScoringAcrossRounds(t *testing.T) {
 		if !seenGuesser[id] {
 			t.Errorf("player %s never became a guesser", id)
 		}
+	}
+}
+
+type winRoundResult struct {
+	guesser     *testClient
+	guesserID   string
+	guesserName string
+	word        string
+	artistIDs   []string
+	artistNames []string
+	endStates   map[string]testState
+}
+
+// playWinRound waits for the round to be playing, finds the guesser and artists,
+// submits the correct guess, and waits for every client's round-end state.
+func playWinRound(t *testing.T, clients []*testClient, round int) winRoundResult {
+	t.Helper()
+	res := winRoundResult{endStates: make(map[string]testState)}
+	for _, c := range clients {
+		st := c.waitState(fmt.Sprintf("round %d playing state", round), func(st testState) bool {
+			return st.Phase == PhasePlaying && st.Round.Number == round
+		}).State
+		if round == 1 && len(st.History) != 0 {
+			t.Errorf("%s: history during first playing round = %d entries, want 0", c.name, len(st.History))
+		}
+		meP := findMe(st)
+		switch meP.Role {
+		case RoleArtist:
+			if st.Round.Word == "" {
+				t.Errorf("%s: artist missing word", c.name)
+			}
+			res.word = st.Round.Word
+			res.artistIDs = append(res.artistIDs, meP.ID)
+			res.artistNames = append(res.artistNames, meP.Name)
+		case RoleGuesser:
+			if st.Round.Word != "" {
+				t.Errorf("%s: guesser state leaked word %q", c.name, st.Round.Word)
+			}
+			res.guesser = c
+			res.guesserID = meP.ID
+			res.guesserName = meP.Name
+		default:
+			t.Errorf("%s: unexpected role %q", c.name, meP.Role)
+		}
+	}
+	if res.guesser == nil || len(res.artistIDs) != 2 || res.word == "" {
+		t.Fatalf("round %d roles: guesser=%v artists=%v word=%q", round, res.guesser != nil, res.artistIDs, res.word)
+	}
+
+	res.guesser.send(map[string]any{"type": "guess", "text": res.word})
+	for _, c := range clients {
+		end := c.waitState(fmt.Sprintf("round %d end state", round), func(st testState) bool {
+			return st.Phase == PhaseRoundEnd && st.Round.Number == round
+		}).State
+		if end.Round.Result != "win" || end.Round.Word != res.word || !end.Round.Revealed {
+			t.Errorf("%s: round %d end = %+v", c.name, round, end.Round)
+		}
+		if end.Round.WinnerID != res.guesserID {
+			t.Errorf("%s: winnerId = %q, want %q", c.name, end.Round.WinnerID, res.guesserID)
+		}
+		res.endStates[c.name] = end
+	}
+	return res
+}
+
+func TestRoundHistoryRecordedOnWin(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "history.json")
+	url := newTestServer(t, Config{
+		RoundDuration: 30 * time.Second,
+		Intermission:  5 * time.Second,
+		Words:         []string{"pizza"},
+		DataFile:      dataFile,
+	})
+	clients, _ := joinThree(t, url)
+	startGame(t, clients)
+	res := playWinRound(t, clients, 1)
+
+	wantPoints := map[string]int{res.guesserName: 2}
+	for _, name := range res.artistNames {
+		wantPoints[name] = 1
+	}
+	wantArtists := map[string]bool{}
+	for _, name := range res.artistNames {
+		wantArtists[name] = true
+	}
+
+	for _, c := range clients {
+		st := res.endStates[c.name]
+		if len(st.History) != 1 {
+			t.Fatalf("%s: history entries = %d, want 1", c.name, len(st.History))
+		}
+		h := st.History[0]
+		if h.Round != 1 || h.Word != "pizza" || h.Result != "win" {
+			t.Errorf("%s: history entry = %+v", c.name, h)
+		}
+		if h.WinnerID != res.guesserID || h.WinnerName != res.guesserName {
+			t.Errorf("%s: winner = %q/%q, want %q/%q", c.name, h.WinnerID, h.WinnerName, res.guesserID, res.guesserName)
+		}
+		if len(h.Artists) != 2 {
+			t.Errorf("%s: artists = %v", c.name, h.Artists)
+		}
+		for _, name := range h.Artists {
+			if !wantArtists[name] {
+				t.Errorf("%s: unexpected artist %q in %v", c.name, name, h.Artists)
+			}
+		}
+		if len(h.Guessers) != 1 || h.Guessers[0] != res.guesserName {
+			t.Errorf("%s: guessers = %v, want [%s]", c.name, h.Guessers, res.guesserName)
+		}
+		if len(h.Points) != len(wantPoints) {
+			t.Errorf("%s: points = %v, want %v", c.name, h.Points, wantPoints)
+		}
+		for _, p := range h.Points {
+			if wantPoints[p.Name] != p.Points {
+				t.Errorf("%s: points for %s = %d, want %d", c.name, p.Name, p.Points, wantPoints[p.Name])
+			}
+		}
+		if h.EndedAt.IsZero() {
+			t.Errorf("%s: endedAt is zero", c.name)
+		}
+	}
+
+	store, err := history.Open(dataFile)
+	if err != nil {
+		t.Fatalf("persisted file unreadable: %v", err)
+	}
+	recs := store.Records("ROOM1", 0)
+	if len(recs) != 1 || recs[0].Word != "pizza" || recs[0].WinnerName != res.guesserName {
+		t.Fatalf("persisted records = %+v", recs)
+	}
+}
+
+func TestRoundHistoryRecordedOnTimeoutLoss(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "history.json")
+	url := newTestServer(t, Config{
+		RoundDuration: 150 * time.Millisecond,
+		Intermission:  5 * time.Second,
+		Words:         []string{"pizza"},
+		DataFile:      dataFile,
+	})
+	clients, _ := joinThree(t, url)
+	startGame(t, clients)
+
+	for _, c := range clients {
+		st := c.waitState("timeout round end", func(st testState) bool {
+			return st.Phase == PhaseRoundEnd
+		}).State
+		if len(st.History) != 1 {
+			t.Fatalf("%s: history entries = %d, want 1", c.name, len(st.History))
+		}
+		h := st.History[0]
+		if h.Round != 1 || h.Word != "pizza" || h.Result != "loss" {
+			t.Errorf("%s: loss history entry = %+v", c.name, h)
+		}
+		if h.WinnerID != "" || h.WinnerName != "" {
+			t.Errorf("%s: loss should have no winner: %+v", c.name, h)
+		}
+		if len(h.Points) != 0 {
+			t.Errorf("%s: loss awards points: %+v", c.name, h.Points)
+		}
+		if len(h.Artists) != 2 || len(h.Guessers) != 1 {
+			t.Errorf("%s: participants artists=%v guessers=%v", c.name, h.Artists, h.Guessers)
+		}
+	}
+}
+
+func TestRoundHistorySurvivesServerRestart(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "history.json")
+	cfg := Config{
+		RoundDuration: 30 * time.Second,
+		Intermission:  5 * time.Second,
+		Words:         []string{"pizza"},
+		DataFile:      dataFile,
+	}
+	url1 := newTestServer(t, cfg)
+	clients, _ := joinThree(t, url1)
+	startGame(t, clients)
+	res := playWinRound(t, clients, 1)
+	want := res.endStates[clients[0].name].History[0]
+
+	// A brand-new server loads the same data file at startup.
+	url2 := newTestServer(t, cfg)
+	names := []string{"alice", "bob", "carol"}
+	clients2 := make([]*testClient, len(names))
+	for i, name := range names {
+		clients2[i] = dialClient(t, url2, name)
+		clients2[i].join("ROOM1", name, "")
+	}
+	for _, c := range clients2 {
+		st := c.waitState("restored history in lobby", func(st testState) bool {
+			return st.Phase == PhaseLobby && len(st.Players) == 3 && len(st.History) == 1
+		}).State
+		got := st.History[0]
+		if got.Round != want.Round || got.Word != want.Word || got.Result != want.Result ||
+			got.WinnerID != want.WinnerID || got.WinnerName != want.WinnerName {
+			t.Errorf("%s: restored history = %+v, want %+v", c.name, got, want)
+		}
+		if len(got.Artists) != len(want.Artists) || len(got.Guessers) != len(want.Guessers) || len(got.Points) != len(want.Points) {
+			t.Errorf("%s: restored participants/points = %+v, want %+v", c.name, got, want)
+		}
+		if !got.EndedAt.Equal(want.EndedAt) {
+			t.Errorf("%s: endedAt = %v, want %v", c.name, got.EndedAt, want.EndedAt)
+		}
+	}
+
+	// History is scoped per room code.
+	other := dialClient(t, url2, "dave")
+	other.join("ROOM2", "dave", "")
+	st := other.waitState("other room lobby", func(st testState) bool {
+		return st.Phase == PhaseLobby && len(st.Players) == 1
+	}).State
+	if len(st.History) != 0 {
+		t.Fatalf("ROOM2 should not see ROOM1 history: %+v", st.History)
+	}
+}
+
+func TestCorruptHistoryFileServerStartsAndReplacesFile(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "history.json")
+	if err := os.WriteFile(dataFile, []byte("{not valid json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url := newTestServer(t, Config{
+		RoundDuration: 30 * time.Second,
+		Intermission:  5 * time.Second,
+		Words:         []string{"pizza"},
+		DataFile:      dataFile,
+	})
+	clients, _ := joinThree(t, url)
+	startGame(t, clients)
+	res := playWinRound(t, clients, 1)
+	for _, c := range clients {
+		if got := res.endStates[c.name].History; len(got) != 1 || got[0].Word != "pizza" {
+			t.Fatalf("%s: history after corrupt load = %+v", c.name, got)
+		}
+	}
+	if _, err := history.Open(dataFile); err != nil {
+		t.Fatalf("history file was not replaced with valid JSON: %v", err)
+	}
+}
+
+func TestHistoryNeverContainsActiveRoundWord(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "history.json")
+	url := newTestServer(t, Config{
+		RoundDuration: 10 * time.Second,
+		Intermission:  80 * time.Millisecond,
+		Words:         []string{"pizza", "owl"},
+		DataFile:      dataFile,
+	})
+	clients, _ := joinThree(t, url)
+	startGame(t, clients)
+	r1 := playWinRound(t, clients, 1)
+
+	states := make([]testState, len(clients))
+	var word2 string
+	for i, c := range clients {
+		st := c.waitState("round 2 playing state", func(st testState) bool {
+			return st.Phase == PhasePlaying && st.Round.Number == 2
+		}).State
+		states[i] = st
+		meP := findMe(st)
+		if meP.Role == RoleArtist {
+			word2 = st.Round.Word
+			if word2 == "" || word2 == r1.word {
+				t.Errorf("%s: round 2 artist word = %q (round 1 was %q)", c.name, word2, r1.word)
+			}
+		} else if st.Round.Word != "" {
+			t.Errorf("%s: round 2 guesser leaked word %q", c.name, st.Round.Word)
+		}
+	}
+	if word2 == "" {
+		t.Fatal("no artist word for round 2")
+	}
+	for i, st := range states {
+		if len(st.History) != 1 || st.History[0].Word != r1.word {
+			t.Errorf("%s: round 2 history = %+v, want only round 1 word %q", clients[i].name, st.History, r1.word)
+		}
+		for _, h := range st.History {
+			if h.Word == word2 {
+				t.Errorf("%s: history leaked active round 2 word %q", clients[i].name, word2)
+			}
+		}
+	}
+}
+
+func TestRoundHistoryInMemoryByDefault(t *testing.T) {
+	url := newTestServer(t, Config{
+		RoundDuration: 30 * time.Second,
+		Intermission:  5 * time.Second,
+		Words:         []string{"pizza"},
+	})
+	clients, _ := joinThree(t, url)
+	startGame(t, clients)
+	res := playWinRound(t, clients, 1)
+	for _, c := range clients {
+		if got := res.endStates[c.name].History; len(got) != 1 || got[0].Word != "pizza" {
+			t.Errorf("%s: in-memory history = %+v", c.name, got)
+		}
+	}
+}
+
+func TestHistoryForReturnsNewestTwenty(t *testing.T) {
+	store, err := history.Open("", history.WithLimits(5, 50))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	for i := 1; i <= 25; i++ {
+		rec := history.Record{
+			Round:      i,
+			Word:       fmt.Sprintf("word%d", i),
+			Result:     history.ResultWin,
+			WinnerName: "Alice",
+			Artists:    []string{"Bob", "Carol"},
+			Guessers:   []string{"Alice"},
+			Points:     []history.PointAward{{Name: "Alice", Points: 2}},
+			EndedAt:    time.Now().UTC(),
+		}
+		if err := store.Append("ROOM1", rec); err != nil {
+			t.Fatalf("Append %d: %v", i, err)
+		}
+	}
+	h := newHub(Config{}, store)
+	defer h.close()
+
+	got := h.historyFor("ROOM1")
+	if len(got) != maxHistoryInState {
+		t.Fatalf("history entries = %d, want %d", len(got), maxHistoryInState)
+	}
+	if got[0].Round != 25 || got[len(got)-1].Round != 6 {
+		t.Fatalf("history order: first=%d last=%d, want 25..6", got[0].Round, got[len(got)-1].Round)
+	}
+	first := got[0]
+	if first.Word != "word25" || first.WinnerName != "Alice" || len(first.Artists) != 2 ||
+		len(first.Guessers) != 1 || len(first.Points) != 1 || first.Points[0].Points != 2 {
+		t.Fatalf("mapped history entry = %+v", first)
 	}
 }
