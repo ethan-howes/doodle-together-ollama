@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doodle Together</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <section id="join-screen" class="screen join-screen">
+    <div class="join-card">
+      <h1>Doodle Together</h1>
+      <p class="subtitle">Draw together. Guess the word. Beat the clock.</p>
+      <form id="join-form" autocomplete="off">
+        <label>
+          Room code
+          <input id="room-input" name="room" maxlength="12" placeholder="e.g. ART123" required>
+        </label>
+        <label>
+          Display name
+          <input id="name-input" name="name" maxlength="24" placeholder="Your name" required>
+        </label>
+        <button type="submit" class="primary">Join room</button>
+      </form>
+      <p id="join-error" class="error-text" role="alert"></p>
+      <p class="hint">Share the room code with friends. You need at least 3 players: 2 artists and 1 guesser.</p>
+    </div>
+  </section>
+
+  <section id="game-screen" class="screen game-screen hidden">
+    <header class="topbar">
+      <div class="brand">Doodle Together</div>
+      <div class="room-pill">Room <strong id="room-code">----</strong></div>
+      <div class="round-info" id="round-info">Lobby</div>
+      <div class="timer" id="timer">--</div>
+      <div class="connection" id="connection-status">Connecting…</div>
+    </header>
+
+    <main class="layout">
+      <section class="canvas-panel">
+        <div class="canvas-wrap">
+          <canvas id="canvas" aria-label="Drawing canvas"></canvas>
+          <div id="round-overlay" class="round-overlay hidden">
+            <h2 id="overlay-title"></h2>
+            <p id="overlay-word"></p>
+            <p id="overlay-detail" class="overlay-detail"></p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="tools" id="artist-tools">
+            <label class="color-picker" title="Brush color">
+              <span>Color</span>
+              <input type="color" id="color-input" value="#1f2937">
+            </label>
+            <div class="swatches" id="swatches">
+              <button type="button" class="swatch" data-color="#1f2937" style="background:#1f2937"></button>
+              <button type="button" class="swatch" data-color="#dc2626" style="background:#dc2626"></button>
+              <button type="button" class="swatch" data-color="#2563eb" style="background:#2563eb"></button>
+              <button type="button" class="swatch" data-color="#16a34a" style="background:#16a34a"></button>
+              <button type="button" class="swatch" data-color="#9333ea" style="background:#9333ea"></button>
+              <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b"></button>
+            </div>
+            <label class="brush-size">
+              <span>Brush</span>
+              <input type="range" id="brush-input" min="2" max="24" value="8">
+            </label>
+          </div>
+          <div id="tool-hint" class="tool-hint"></div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="card role-card">
+          <div class="role-line">
+            <span class="role-badge" id="role-badge">Lobby</span>
+            <span id="role-text">Waiting for players…</span>
+          </div>
+          <div id="word-display" class="word-display hidden"></div>
+          <button id="start-btn" class="primary hidden" type="button">Start game</button>
+        </section>
+
+        <section class="card players-card">
+          <h2>Players</h2>
+          <ul id="players-list" class="players-list"></ul>
+        </section>
+
+        <section class="card chat-card">
+          <h2>Guesses &amp; chat</h2>
+          <div id="chat-log" class="chat-log" aria-live="polite"></div>
+          <form id="guess-form" class="guess-form" autocomplete="off">
+            <input id="guess-input" maxlength="120" placeholder="Type your guess…" disabled>
+            <button id="guess-btn" type="submit" disabled>Guess</button>
+          </form>
+        </section>
+      </aside>
+    </main>
+  </section>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
