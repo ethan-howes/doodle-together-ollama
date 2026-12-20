@@ -78,12 +78,12 @@ Assumptions made while the user was away, per the planning notes in `PLAN.md`.
   round (keyed/deduped by room + round number defensively).
 - **New `internal/history` package** for the store so it can be unit-tested
   independently of the WebSocket hub.
-- **`gh` CLI unavailable**: GitHub PR creation/merge (`gh pr create`,
-  `gh pr merge`) cannot run in this environment (no `gh`, no `GITHUB_TOKEN`).
+- **`gh` CLI unavailable during implementation**: GitHub PR creation/merge
+  (`gh pr create`, `gh pr merge`) could not run then (no `gh`, no token).
   Fallback: cut each `milestone/*` branch from `staging`, integrate with
   `git merge --no-ff` into `staging`, push `staging` and milestone branches,
-  and leave the final `staging` → `main` PR unopened/blocked by tooling. The
-  branch is left ready and this limitation is reported at the end.
+  leaving the final `staging` → `main` PR unopened. Resolved later: `gh` was
+  installed and authenticated, and PR #1 was opened (see Final status).
 - **Playwright e2e**: added `e2e/` suite at project root (per AGENTS.md) that
   launches the Go server with a temp data file, drives 3 browser contexts, and
   verifies the history panel + persistence across a server restart and reload.
@@ -92,8 +92,9 @@ Assumptions made while the user was away, per the planning notes in `PLAN.md`.
   round-end overlay stays visible for assertions.
 - **Tooling failures during autonomous run**: `docs` subagent failed twice with
   a context-length error even on a short prompt; README and doc comments were
-  updated manually instead. `gh` CLI is unavailable, so PRs are not opened;
-  branches are pushed and merged into `staging` locally with `--no-ff`.
+  updated manually instead. `gh` CLI was unavailable during implementation, so
+  branches were pushed and merged into `staging` locally with `--no-ff`; it was
+  installed/authenticated afterwards and PR #1 was opened.
 - **Review false positives rejected**: RH1 review flagged POSIX temp-file
   permission/rename behavior (rename preserves the temp file's 0644 mode) and
   memory-only mode data loss (explicit opt-in). RH2 review flagged active-word
@@ -107,6 +108,7 @@ Assumptions made while the user was away, per the planning notes in `PLAN.md`.
   were installed via `npx`/local devDependency since global npm install lacked
   permissions.
 - **Final status**: RH1–RH4 complete on `staging` with all checks green. The
-  `staging` → `main` PR is NOT opened (tooling-blocked: no `gh`, no GitHub
-  token); `main` was not modified. `staging` and all milestone branches are
-  pushed to `origin`, ready for the user to open the PR.
+  `staging` → `main` PR was initially tooling-blocked (no `gh`/token); after
+  `gh` was installed and authenticated, it was opened as PR #1:
+  https://github.com/ethan-howes/doodle-together-ollama/pull/1. It is left open
+  for the user; `main` was not modified/merged.

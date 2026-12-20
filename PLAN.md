@@ -198,9 +198,9 @@ Exit criteria: all checks green; every milestone complete.
 
 PRD: `tasks/prd-round-history-persistence.md`
 
-Status: RH1–RH4 complete. `staging` is pushed and verified; the final
-`staging` → `main` PR could not be opened because the `gh` CLI/GitHub token is
-unavailable in this environment (see `DECISIONS.md`).
+Status: RH1–RH4 complete. `staging` is pushed and verified. The final
+`staging` → `main` PR is open and awaiting user review/merge:
+https://github.com/ethan-howes/doodle-together-ollama/pull/1
 
 Workflow: `staging` branch off `main`; each milestone on its own branch cut from
 `staging`. Note: `gh` CLI and GitHub tokens are unavailable in this environment,
@@ -261,9 +261,8 @@ Goal: prove the whole feature and open the final `staging` → `main` PR.
 - [x] `review` subagent pass over the feature diff; security-oriented checks
       (secret-word leakage, file path handling, payload caps) covered.
 - [x] Attempt final PR; if `gh` is unavailable, mark blocked for PR creation
-      only, log it, and leave `staging` pushed with a ready summary. — blocked:
-      `gh` is not installed and no GitHub token is available; `staging` is
-      pushed and ready.
+      only, log it, and leave `staging` pushed with a ready summary. — opened as
+      PR #1 once `gh` was authenticated.
 
 Exit criteria: all checks green; final PR opened, or clearly reported as
 tooling-blocked with branch ready.
@@ -288,6 +287,9 @@ tooling-blocked with branch ready.
 - `dev-browser` manual check: seeded completed rounds in a data file, joined the
   room in headless Chrome, and confirmed the Round history card renders
   newest-first win/loss entries with word, winner, and artists.
-- Final PR: blocked by missing `gh`/token. Branches pushed:
-  `staging`, `milestone/round-history-store`, `milestone/round-history-server`,
+- Final PR: initially blocked by missing `gh`/token; `gh` was installed and
+  authenticated afterwards, so PR #1 (`staging` → `main`) was opened at
+  https://github.com/ethan-howes/doodle-together-ollama/pull/1 and left open
+  for user review (not merged). Branches pushed: `staging`,
+  `milestone/round-history-store`, `milestone/round-history-server`,
   `milestone/round-history-ui`, `milestone/round-history-verify`.
